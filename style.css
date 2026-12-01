@@ -205,3 +205,5 @@ dialog select {
 .example .ex-src { font-size: 11px; color: var(--muted); }
 .example .ex-jp { line-height: 2.1; }
 .example .ex-jp rt { font-size: 11px; font-weight: 400; color: var(--muted); user-select: none; }
+.actions.tools { margin: 0 0 10px; gap: 6px; }
+.actions.tools .btn { min-width: 0; }

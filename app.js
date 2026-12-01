@@ -380,8 +380,6 @@ function renderFlash() {
     h("div", { class: "ex-jp", lang: "ja" }, ...furigana(ex[0], ex[3])),
     h("div", { class: "ex-ko" }, ex[1]),
     h("div", { class: "ex-tools" },
-      h("button", { class: "btn small ghost", onclick: () => speakText(ex[0]) }, "🔊 예문 듣기"),
-      h("button", { class: "btn small ghost", onclick: () => copyText(ex[0]) }, "📋 예문 복사"),
       h("span", { class: "ex-src" }, ex[2] ? "출처: Tatoeba" : "직접 작성")));
   const answer = flash.flipped
     ? h("div", {},
@@ -395,10 +393,13 @@ function renderFlash() {
   const card = flash.flipped
     ? h("div", { class: "flash flipped" }, pic(w), h("div", { class: "answer" }, answer))
     : h("button", { class: "flash", onclick: flipFlash }, pic(w), h("div", { class: "answer" }, answer));
-  const copyRow = flash.flipped && h("div", { class: "actions copy" },
-    h("button", { class: "btn small ghost", onclick: () => copyText(w.jp) }, `📋 ${w.jp} 복사`),
-    w.kana !== w.jp && h("button", { class: "btn small ghost", onclick: () => copyText(w.kana) }, `📋 ${w.kana} 복사`),
-    h("button", { class: "btn small ghost", onclick: () => speak(w) }, "🔊 다시 듣기"));
+  // 듣기·복사 버튼은 그림 바로 위에 둔다(휴대폰에서 버튼을 누르러 내려가면 그림이 화면 밖으로 밀리기 때문)
+  const tools = flash.flipped && h("div", { class: "actions tools" },
+    h("button", { class: "btn small ghost", onclick: () => speak(w) }, "🔊 단어"),
+    ex && h("button", { class: "btn small ghost", onclick: () => speakText(ex[0]) }, "🔊 예문"),
+    h("button", { class: "btn small ghost", onclick: () => copyText(w.jp) }, `📋 ${w.jp}`),
+    w.kana !== w.jp && h("button", { class: "btn small ghost", onclick: () => copyText(w.kana) }, `📋 ${w.kana}`),
+    ex && h("button", { class: "btn small ghost", onclick: () => copyText(ex[0]) }, "📋 예문"));
   const actions = flash.flipped
     ? h("div", { class: "actions" },
         h("button", { class: "btn", onclick: () => gradeFlash(false) }, "몰라요"),
@@ -410,7 +411,7 @@ function renderFlash() {
       h("button", { class: "btn small ghost", disabled: flash.i === 0, onclick: () => moveFlash(-1) }, "◀ 이전"),
       h("span", {}, `${flash.i + 1} / ${flash.deck.length}`),
       h("button", { class: "btn small ghost", onclick: () => moveFlash(1) }, "다음 ▶")),
-    card, copyRow, actions,
+    tools, card, actions,
     h("div", { class: "keys" }, "키보드: Space 정답 보기 · ↑ 다시 듣기 · ↓ 예문 듣기 · ← 몰라요 · → 알아요 · , 이전 · . 다음")));
 }
 
