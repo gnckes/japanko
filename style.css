@@ -224,3 +224,20 @@ dialog select {
 .today .hint { font-size: 13px; color: var(--muted); line-height: 1.6; margin-top: 14px; }
 [hidden] { display: none !important; }
 #tabs [role=tab] { white-space: nowrap; }
+
+/* 시험 */
+.today .seg { display: flex; gap: 8px; justify-content: center; margin-bottom: 14px; }
+.exam .ko.big { font-size: 26px; font-weight: 700; }
+.exam .verdict { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+.exam .verdict.ok { color: var(--good); }
+.exam .verdict.no { color: #c0392b; }
+.exam .mine { margin-top: 8px; font-size: 14px; color: var(--muted); }
+.exam-form { margin-top: 14px; }
+.exam-input { width: 100%; box-sizing: border-box; font: inherit; font-size: 22px; text-align: center; padding: 12px; border-radius: 14px; border: 2px solid var(--line); background: var(--card); color: inherit; }
+.exam-input:focus { outline: none; border-color: var(--accent); }
+.wrong-list { text-align: left; margin-top: 8px; }
+.wrong-list h3 { font-size: 15px; margin: 12px 0 8px; }
+.wrong { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; }
+.wrong .w-jp { font-size: 18px; font-weight: 700; }
+.wrong .w-kana { color: var(--muted); align-self: center; }
+.wrong .w-ko, .wrong .w-mine { font-size: 13px; color: var(--muted); }

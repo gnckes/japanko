@@ -233,9 +233,9 @@ function renderChrome() {
     h("div", { class: "bar" }, h("i", { style: `width:${words.length ? (n / words.length) * 100 : 0}%` }))
   );
   // 오늘의 학습은 카테고리와 상관없이 전체 단어에서 뽑으므로 카테고리 줄을 숨긴다
-  $("#chips").hidden = state.view === "today";
+  $("#chips").hidden = state.view === "today" || state.view === "test";
 
-  const tabs = [["today", "오늘 학습"], ["browse", "단어장"], ["flash", "카드"], ["quiz", "퀴즈"]];
+  const tabs = [["today", "오늘 학습"], ["browse", "단어장"], ["flash", "카드"], ["quiz", "퀴즈"], ["test", "시험"]];
   $("#tabs").replaceChildren(...tabs.map(([id, label]) =>
     h("button", { role: "tab", "aria-selected": String(state.view === id), onclick: () => go({ view: id }) }, label)
   ));
@@ -260,6 +260,7 @@ addEventListener("popstate", e => {
   Object.assign(state, { view: s.view, cat: s.cat, query: s.query });
   flash = null;
   quiz = null;
+  exam = null;
   if (hasSpeech) speechSynthesis.cancel();
   render();
   scrollTo(0, s.scroll || 0);
@@ -271,6 +272,7 @@ function go(patch) {
     Object.assign(state, patch);
     flash = null;
     quiz = null;
+    exam = null;
     render();
   };
   if ("view" in patch && patch.view !== state.view) leaveScreen(apply);
@@ -279,7 +281,7 @@ function go(patch) {
 
 function render() {
   renderChrome();
-  ({ today: renderToday, browse: renderBrowse, flash: renderFlash, quiz: renderQuiz })[state.view]();
+  ({ today: renderToday, browse: renderBrowse, flash: renderFlash, quiz: renderQuiz, test: renderTest })[state.view]();
 }
 
 /* ---------- 오늘의 학습 (간격 반복) ---------- */
