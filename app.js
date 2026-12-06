@@ -12,7 +12,37 @@ const store = {
 
 const IMG_KEY = "kotoba-img-v1";
 let imgCache = store.get(IMG_KEY, {});
-let known = new Set(store.get("kotoba-known", []));
+/* 복습 기록(간격 반복): { 단어 id: [단계, 다음 복습일] }
+   단계 0 = 틀림(오늘 다시), 1~5 = 맞힐 때마다 올라가며 복습 간격이 1→3→7→14→30일로 늘어난다.
+   단계 5(30일 간격)까지 올라간 단어를 "외움"으로 센다. 날짜는 기기 현지 시각 기준의 일(日) 번호. */
+const INTERVALS = [1, 3, 7, 14, 30];
+const LEARNED = INTERVALS.length;
+const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
+let srs = store.get("kotoba-srs", {});
+let daily = store.get("kotoba-daily", { perDay: 20, day: 0, newDone: 0 });
+const saveSrs = () => { store.set("kotoba-srs", srs); store.set("kotoba-daily", daily); };
+const newDoneToday = () => (daily.day === today() ? daily.newDone : 0);
+const isKnown = id => (srs[id] ? srs[id][0] : 0) >= LEARNED;
+const isDue = id => !!srs[id] && srs[id][0] < LEARNED + 1 && srs[id][1] <= today();
+// 지금 "알아요"를 누르면 며칠 뒤에 다시 나오는지 (아직 복습 차례가 아닌 단어는 null)
+function nextGap(id) {
+  const r = srs[id];
+  if (r && r[1] > today()) return null;
+  return INTERVALS[Math.min(r ? r[0] : 0, LEARNED - 1)];
+}
+function gradeSrs(w, ok) {
+  const r = srs[w.id];
+  if (!r) {
+    if (daily.day !== today()) { daily.day = today(); daily.newDone = 0; }
+    daily.newDone++;
+  }
+  if (!ok) srs[w.id] = [0, today()];
+  else if (!r || r[1] <= today()) {
+    const stage = Math.min((r ? r[0] : 0) + 1, LEARNED);
+    srs[w.id] = [stage, today() + INTERVALS[stage - 1]];
+  }
+  saveSrs();
+}
 let custom = store.get("kotoba-custom", []);
 
 /* ---------- 단어 ---------- */
@@ -26,7 +56,7 @@ const customWord = c => ({
 });
 const allWords = () => BUILTIN.concat(custom.map(customWord));
 
-const state = { view: "browse", cat: "all", query: "", hideKo: false, onlyUnknown: false, quizMode: "pic2word" };
+const state = { view: "today", cat: "all", query: "", hideKo: false, onlyUnknown: false, quizMode: "pic2word" };
 let flash = null;
 let quiz = null;
 
@@ -195,20 +225,17 @@ async function copyText(text) {
 }
 
 /* ---------- 상단 ---------- */
-function setKnown(w, isKnown) {
-  if (isKnown) known.add(w.id); else known.delete(w.id);
-  store.set("kotoba-known", [...known]);
-}
-
 function renderChrome() {
   const words = allWords();
-  const n = words.filter(w => known.has(w.id)).length;
+  const n = words.filter(w => isKnown(w.id)).length;
   $("#progress").replaceChildren(
     `외운 단어 ${n} / ${words.length}`,
     h("div", { class: "bar" }, h("i", { style: `width:${words.length ? (n / words.length) * 100 : 0}%` }))
   );
+  // 오늘의 학습은 카테고리와 상관없이 전체 단어에서 뽑으므로 카테고리 줄을 숨긴다
+  $("#chips").hidden = state.view === "today";
 
-  const tabs = [["browse", "단어장"], ["flash", "플래시카드"], ["quiz", "퀴즈"]];
+  const tabs = [["today", "오늘 학습"], ["browse", "단어장"], ["flash", "카드"], ["quiz", "퀴즈"]];
   $("#tabs").replaceChildren(...tabs.map(([id, label]) =>
     h("button", { role: "tab", "aria-selected": String(state.view === id), onclick: () => go({ view: id }) }, label)
   ));
@@ -252,7 +279,56 @@ function go(patch) {
 
 function render() {
   renderChrome();
-  ({ browse: renderBrowse, flash: renderFlash, quiz: renderQuiz })[state.view]();
+  ({ today: renderToday, browse: renderBrowse, flash: renderFlash, quiz: renderQuiz })[state.view]();
+}
+
+/* ---------- 오늘의 학습 (간격 반복) ---------- */
+function todayPlan() {
+  const words = allWords();
+  const due = words.filter(w => isDue(w.id));
+  const unseen = words.filter(w => !srs[w.id]);
+  const fresh = unseen.slice(0, Math.max(0, daily.perDay - newDoneToday()));
+  return { words, due, unseen, fresh };
+}
+
+function startToday() {
+  const { due, fresh } = todayPlan();
+  flash = { deck: shuffle(due).concat(fresh), i: 0, flipped: false, ok: 0, session: true };
+  if (flash.deck.length) flash.flipped = !srs[flash.deck[0].id]; // 새 단어는 바로 정답을 보여 준다
+  render();
+  scrollTo(0, 0);
+}
+
+function renderToday() {
+  if (flash && flash.session) return renderFlash();
+  const { words, due, unseen, fresh } = todayPlan();
+  const learning = words.filter(w => srs[w.id] && !isKnown(w.id)).length;
+  const learned = words.filter(w => isKnown(w.id)).length;
+  const total = due.length + fresh.length;
+  const stat = (num, label) => h("div", { class: "stat" }, h("b", {}, String(num)), h("span", {}, label));
+  const perDay = h("select", {
+    "aria-label": "하루 새 단어 수",
+    onchange: e => { daily.perDay = +e.target.value; saveSrs(); renderToday(); },
+  }, ...[5, 10, 20, 30, 50].map(n => {
+    const o = h("option", { value: String(n) }, `${n}개`);
+    o.selected = n === daily.perDay;
+    return o;
+  }));
+
+  $("#main").replaceChildren(h("div", { class: "today" },
+    h("h2", {}, total ? "오늘 할 공부" : "오늘 공부는 끝났어요 🎉"),
+    h("div", { class: "stats" }, stat(due.length, "복습"), stat(fresh.length, "새 단어")),
+    total
+      ? h("button", { class: "btn primary big", onclick: startToday }, `시작하기 (${total}장)`)
+      : h("p", { class: "hint" }, unseen.length
+          ? "내일 다시 오면 복습할 단어가 나와요. 더 하고 싶으면 아래에서 하루 새 단어 수를 늘려 보세요."
+          : "새 단어는 모두 배웠어요. 복습할 날이 되면 여기에 나와요."),
+    h("label", { class: "perday" }, "하루 새 단어 ", perDay),
+    h("div", { class: "stats small" },
+      stat(unseen.length, "아직 안 본 단어"), stat(learning, "학습 중"), stat(learned, "외움")),
+    h("p", { class: "hint" },
+      "맞히면 1일 → 3일 → 7일 → 14일 → 30일 뒤에 다시 나오고, 틀리면 처음부터 다시 시작해요. " +
+      "30일 간격까지 올라간 단어를 ‘외움’으로 세요. 기록은 이 기기에만 저장돼요.")));
 }
 
 /* ---------- 단어장 ---------- */
@@ -271,7 +347,7 @@ function wordCard(w, onPick) {
     onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); card.click(); } },
   },
     pic(w),
-    known.has(w.id) && h("span", { class: "known" }, "외움"),
+    isKnown(w.id) && h("span", { class: "known" }, "외움"),
     w.custom && h("button", {
       class: "del", title: "삭제", "aria-label": `${w.jp} 삭제`,
       onclick: e => { e.stopPropagation(); removeCustom(w); },
@@ -324,14 +400,15 @@ function removeCustom(w) {
   if (!confirm(`‘${w.jp}’ 단어를 삭제할까요?`)) return;
   custom = custom.filter(c => c.jp !== w.jp);
   store.set("kotoba-custom", custom);
-  setKnown(w, false);
+  delete srs[w.id];
+  saveSrs();
   render();
 }
 
 /* ---------- 플래시카드 ---------- */
 function startFlash() {
   let deck = pool();
-  if (state.onlyUnknown) deck = deck.filter(w => !known.has(w.id));
+  if (state.onlyUnknown) deck = deck.filter(w => !isKnown(w.id));
   flash = { deck: shuffle(deck), i: 0, flipped: false, ok: 0 };
 }
 
@@ -350,13 +427,26 @@ function openFlash(w, words) {
 
 function renderFlash() {
   if (!flash) startFlash();
-  const toolbar = h("div", { class: "toolbar" },
-    h("label", {},
-      h("input", { type: "checkbox", checked: state.onlyUnknown, onchange: e => go({ onlyUnknown: e.target.checked }) }),
-      "아직 못 외운 단어만"),
-    h("span", {}, "그림을 보고 일본어 단어를 떠올려 보세요")
-  );
+  const session = !!flash.session;
+  const toolbar = session
+    ? h("div", { class: "toolbar" },
+        h("span", {}, "오늘의 학습 · 틀린 단어는 조금 뒤에 다시 나와요"),
+        h("button", { class: "btn small", onclick: () => go({}) }, "그만하기"))
+    : h("div", { class: "toolbar" },
+        h("label", {},
+          h("input", { type: "checkbox", checked: state.onlyUnknown, onchange: e => go({ onlyUnknown: e.target.checked }) }),
+          "아직 못 외운 단어만"),
+        h("span", {}, "그림을 보고 일본어 단어를 떠올려 보세요"));
   const main = $("#main");
+
+  if (session && flash.i >= flash.deck.length) {
+    main.replaceChildren(toolbar, h("div", { class: "result" },
+      h("div", { class: "big" }, "🎉"),
+      h("p", {}, flash.deck.length ? `오늘의 학습 ${flash.deck.length}장을 마쳤어요.` : "지금은 공부할 단어가 없어요."),
+      h("div", { class: "actions" },
+        h("button", { class: "btn primary", onclick: () => go({}) }, "확인"))));
+    return;
+  }
 
   if (!flash.deck.length) {
     main.replaceChildren(toolbar, h("p", { class: "empty" },
@@ -403,13 +493,14 @@ function renderFlash() {
   const actions = flash.flipped
     ? h("div", { class: "actions" },
         h("button", { class: "btn", onclick: () => gradeFlash(false) }, "몰라요"),
-        h("button", { class: "btn good", onclick: () => gradeFlash(true) }, "알아요"))
+        h("button", { class: "btn good", onclick: () => gradeFlash(true) },
+          nextGap(w.id) ? `알아요 · ${nextGap(w.id)}일 뒤 복습` : "알아요"))
     : h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: flipFlash }, "정답 보기"));
 
   main.replaceChildren(toolbar, h("div", { class: "stage" },
     h("div", { class: "count nav" },
       h("button", { class: "btn small ghost", disabled: flash.i === 0, onclick: () => moveFlash(-1) }, "◀ 이전"),
-      h("span", {}, `${flash.i + 1} / ${flash.deck.length}`),
+      h("span", {}, `${flash.i + 1} / ${flash.deck.length}` + (srs[w.id] ? "" : " · 새 단어")),
       h("button", { class: "btn small ghost", onclick: () => moveFlash(1) }, "다음 ▶")),
     tools, card, actions,
     h("div", { class: "keys" }, "키보드: Space 정답 보기 · ↑ 다시 듣기 · ↓ 예문 듣기 · ← 몰라요 · → 알아요 · , 이전 · . 다음")));
@@ -439,14 +530,30 @@ function flipFlash() {
 
 function gradeFlash(isKnown) {
   if (!flash || !flash.flipped || flash.i >= flash.deck.length) return;
-  setKnown(flash.deck[flash.i], isKnown);
-  // 카드별로 기록해 두어, 이전 카드로 돌아가 다시 답해도 점수가 두 번 세어지지 않게 한다
-  (flash.grade ||= [])[flash.i] = isKnown;
+  const w = flash.deck[flash.i];
+  // 카드별로 답하기 전 기록을 남겨 두어, 이전 카드로 돌아가 다시 답해도 복습 단계·점수가 두 번 반영되지 않게 한다
+  flash.before ||= [];
+  flash.grade ||= [];
+  const regrade = flash.i in flash.before;
+  if (regrade) {
+    const prev = flash.before[flash.i];
+    if (prev) srs[w.id] = prev.slice();
+    else { delete srs[w.id]; if (daily.day === today() && daily.newDone > 0) daily.newDone--; }
+  } else flash.before[flash.i] = srs[w.id] ? srs[w.id].slice() : null;
+  const wasWrong = flash.grade[flash.i] === false;
+  gradeSrs(w, isKnown);
+  flash.grade[flash.i] = isKnown;
   flash.ok = flash.grade.filter(Boolean).length;
+  // 오늘의 학습에서는 틀린 단어를 몇 장 뒤에 다시 넣어, 맞힐 때까지 반복한다
+  if (flash.session && !isKnown && !(regrade && wasWrong)) {
+    flash.deck.splice(Math.min(flash.i + 5, flash.deck.length), 0, w);
+  }
   flash.i++;
-  flash.flipped = false;
+  const next = flash.deck[flash.i];
+  flash.flipped = !!(flash.session && next && !srs[next.id]); // 새 단어는 바로 정답을 보여 준다
   renderChrome();
   renderFlash();
+  if (flash.flipped) speak(next);
 }
 
 // 이전·다음 카드로 이동한다. 이전 카드는 정답이 보이는 상태로, 다음 카드는 답하지 않고 건너뛴다.
@@ -535,7 +642,7 @@ function pickAnswer(w) {
   const answer = quiz.qs[quiz.i];
   quiz.picked = w.id;
   if (w.id === answer.id) quiz.score++;
-  else setKnown(answer, false);
+  else gradeSrs(answer, false);
   speak(answer);
   renderChrome();
   renderQuiz();
@@ -549,7 +656,7 @@ function nextQuestion() {
 
 /* ---------- 키보드 ---------- */
 document.addEventListener("keydown", e => {
-  if (state.view !== "flash" || !flash || $("#addDialog").open) return;
+  if (!(state.view === "flash" || (state.view === "today" && flash && flash.session)) || !flash || $("#addDialog").open) return;
   if (e.target.matches("input, textarea")) return;
   if (e.key === " ") {
     if (!flash.flipped) { e.preventDefault(); flipFlash(); }
