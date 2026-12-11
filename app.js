@@ -328,9 +328,9 @@ function learnNext() {
     scrollTo(0, 0);
     return;
   }
-  const review = flash.review, learned = flash.deck.length;
+  const review = flash.review, words = flash.deck;
   flash = null;
-  startReview(review, learned);
+  startCheck(words, review);
 }
 
 function startReview(words, learned) {
@@ -367,7 +367,7 @@ function renderToday() {
     h("div", { class: "stats small" },
       stat(seen, "배운 단어"), stat(wrong, "틀려서 다시 볼 단어"), stat(learned, "외움")),
     h("p", { class: "hint" },
-      "한 묶음은 새 단어를 먼저 배우고, 이어서 전에 배운 단어 중 최대 10개를 한글 발음 입력으로 시험 봐요. " +
+      "한 묶음은 새 단어를 배우고, 그 단어들을 전부 맞힐 때까지 확인한 뒤, 전에 배운 단어 중 최대 10개를 복습 시험으로 봐요. " +
       "복습은 틀렸던 단어와 본 지 오래된 단어부터 나오고, 틀린 단어는 다음 묶음에 다시 나와요. " +
       "복습에서 3번 연속 맞힌 단어를 ‘외움’으로 세요. 묶음은 하루에 몇 번이든 할 수 있어요. 기록은 이 기기에만 저장돼요.")));
 }
@@ -471,7 +471,7 @@ function renderFlash() {
   const session = !!flash.session;
   const toolbar = session
     ? h("div", { class: "toolbar" },
-        h("span", {}, "새 단어 배우기 · 다 보면 복습 시험으로 넘어가요"),
+        h("span", {}, "새 단어 배우기 · 다 보면 확인 시험을 봐요"),
         h("button", { class: "btn small", onclick: () => go({}) }, "그만하기"))
     : h("div", { class: "toolbar" },
         h("label", {},
@@ -526,7 +526,7 @@ function renderFlash() {
   const actions = flash.learn
     ? h("div", { class: "actions" },
         h("button", { class: "btn primary", onclick: learnNext },
-          !lastLearn ? "다음 단어 ▶" : flash.review.length ? "복습 시험 보기 ▶" : "묶음 마치기"))
+          !lastLearn ? "다음 단어 ▶" : "확인 시험 보기 ▶"))
     : flash.flipped
     ? h("div", { class: "actions" },
         h("button", { class: "btn", onclick: () => gradeFlash(false) }, "몰라요"),

@@ -241,3 +241,6 @@ dialog select {
 .wrong .w-jp { font-size: 18px; font-weight: 700; }
 .wrong .w-kana { color: var(--muted); align-self: center; }
 .wrong .w-ko, .wrong .w-mine { font-size: 13px; color: var(--muted); }
+.actions.hintrow { margin-top: 8px; }
+.actions.hintrow .btn { min-width: 0; }
+.exam .example .ex-jp { font-size: 17px; }

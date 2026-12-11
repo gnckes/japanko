@@ -101,7 +101,7 @@ function submitExam(text) {
   const ok = checkReading(w.kana, text);
   exam.answers[exam.i] = { text: text.trim(), ok };
   exam.shown = true;
-  gradeSrs(w, ok); // 틀리면 다음 묶음의 복습 시험에 먼저 나온다
+  if (!exam.check) gradeSrs(w, ok); // 틀리면 다음 묶음의 복습 시험에 먼저 나온다 (새 단어 확인은 기록하지 않는다)
   renderChrome();
   renderTest();
   speak(w);
@@ -111,7 +111,24 @@ function nextExam() {
   if (!exam || !exam.shown) return;
   exam.i++;
   exam.shown = false;
+  // 새 단어 확인: 한 바퀴가 끝나면 틀린 단어만 다시 묻고, 전부 맞히면 복습 시험으로 넘어간다
+  if (exam.check && exam.i >= exam.qs.length) {
+    const wrong = exam.qs.filter((w, i) => !exam.answers[i].ok);
+    if (!wrong.length) return startReview(exam.review, exam.learned);
+    exam.qs = shuffle(wrong);
+    exam.i = 0;
+    exam.answers = [];
+    exam.pass++;
+  }
   renderTest();
+  scrollTo(0, 0);
+}
+
+// 방금 배운 새 단어를 전부 맞힐 때까지 확인한다
+function startCheck(words, review) {
+  exam = { qs: shuffle(words), i: 0, answers: [], shown: false, round: true, check: true, pass: 1, review, learned: words.length };
+  render();
+  scrollTo(0, 0);
 }
 
 function renderTest() {
@@ -179,28 +196,36 @@ function renderTest() {
     class: "exam-input", type: "text", lang: "ko", autocomplete: "off", autocapitalize: "off", spellcheck: "false",
     placeholder: "한글로 발음 입력", "aria-label": "한글로 발음 입력",
   });
+  const ex = typeof EXAMPLES !== "undefined" && EXAMPLES[w.jp];
   const body = exam.shown
     ? h("div", { class: "answer" },
         h("div", { class: "verdict " + (a.ok ? "ok" : "no") }, a.ok ? "정답 ⭕" : "오답 ❌"),
         h("div", { class: "kana", lang: "ja" }, w.kana),
         h("div", { class: "jp", lang: "ja" }, w.jp),
         h("div", { class: "ko" }, w.ko),
-        h("div", { class: "mine" }, a.text ? `내 답: ${a.text}` : "내 답: 모름"))
+        h("div", { class: "mine" }, a.text ? `내 답: ${a.text}` : "내 답: 모름"),
+        ex && h("div", { class: "example" },
+          h("div", { class: "ex-jp", lang: "ja" }, ...furigana(ex[0], ex[3])),
+          h("div", { class: "ex-ko" }, ex[1])))
     : h("div", { class: "answer" }, h("div", { class: "ko big" }, w.ko));
   const form = exam.shown
     ? h("div", { class: "actions" },
-        h("button", { class: "btn small ghost", onclick: () => speak(w) }, "🔊 다시 듣기"),
+        h("button", { class: "btn small ghost", onclick: () => speak(w) }, "🔊 단어"),
+        ex && h("button", { class: "btn small ghost", onclick: () => speakText(ex[0]) }, "🔊 예문"),
         h("button", { class: "btn primary", id: "examNext", onclick: nextExam },
-          exam.i + 1 < exam.qs.length ? "다음 문제" : "결과 보기"))
+          exam.i + 1 < exam.qs.length ? "다음 문제" : exam.check ? "계속" : "결과 보기"))
     : h("form", { class: "exam-form", onsubmit: e => { e.preventDefault(); submitExam(input.value); } },
         input,
+        ex && h("div", { class: "actions hintrow" },
+          h("button", { class: "btn small ghost", type: "button", onclick: () => speakText(ex[0]) }, "🔊 예문 듣기 (힌트)")),
         h("div", { class: "actions" },
           h("button", { class: "btn", type: "button", onclick: () => submitExam("") }, "모르겠어요"),
           h("button", { class: "btn primary", type: "submit" }, "제출")));
 
   main.replaceChildren(
     h("div", { class: "toolbar" },
-      h("span", {}, `${exam.round ? "복습 시험" : "시험"} · ${exam.i + 1} / ${exam.qs.length}`),
+      h("span", {}, (exam.check ? (exam.pass > 1 ? "틀린 새 단어 다시" : "새 단어 확인") : exam.round ? "복습 시험" : "시험") +
+        ` · ${exam.i + 1} / ${exam.qs.length}`),
       h("button", { class: "btn small", onclick: () => (exam.round ? go({}) : (exam = null, renderTest())) }, "그만하기")),
     h("div", { class: "stage" }, h("div", { class: "flash flipped exam" }, pic(w), body), form));
   (exam.shown ? $("#examNext") : input).focus({ preventScroll: true });
