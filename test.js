@@ -101,7 +101,7 @@ function submitExam(text) {
   const ok = checkReading(w.kana, text);
   exam.answers[exam.i] = { text: text.trim(), ok };
   exam.shown = true;
-  gradeSrs(w, ok); // 틀리면 복습 단계가 처음으로 돌아가 다음 날 다시 나온다
+  gradeSrs(w, ok); // 틀리면 다음 묶음의 복습 시험에 먼저 나온다
   renderChrome();
   renderTest();
   speak(w);
@@ -135,15 +135,25 @@ function renderTest() {
           ],
       h("p", { class: "hint" },
         "가/카, 도쿄/도우쿄우, 츠/쓰처럼 한글로 구분하기 어려운 차이는 정답으로 봐요. " +
-        "틀린 단어는 복습 단계가 처음으로 돌아가요.")));
+        "틀린 단어는 다음 묶음의 복습 시험에 먼저 나와요.")));
     return;
   }
 
   if (exam.i >= exam.qs.length) {
+    const round = !!exam.round;
     const right = exam.answers.filter(a => a.ok).length;
+    if (!exam.qs.length) {
+      main.replaceChildren(h("div", { class: "today" },
+        h("h2", {}, "묶음 완료 🎉"),
+        h("p", { class: "hint" }, `새 단어 ${exam.learned}개를 배웠어요. 복습 시험은 다음 묶음부터 나와요.`),
+        h("div", { class: "actions" },
+          h("button", { class: "btn", onclick: () => go({}) }, "그만하기"),
+          h("button", { class: "btn primary", onclick: startToday }, "다음 묶음"))));
+      return;
+    }
     const wrong = exam.qs.map((w, i) => [w, exam.answers[i]]).filter(([, a]) => !a.ok);
     main.replaceChildren(h("div", { class: "today" },
-      h("h2", {}, "시험 결과"),
+      h("h2", {}, round ? "묶음 완료 · 복습 시험 결과" : "시험 결과"),
       h("div", { class: "stats" },
         h("div", { class: "stat" }, h("b", {}, `${right} / ${exam.qs.length}`), h("span", {}, "맞힌 문제")),
         h("div", { class: "stat" }, h("b", {}, `${Math.round((right / exam.qs.length) * 100)}점`), h("span", {}, "점수"))),
@@ -156,9 +166,10 @@ function renderTest() {
               h("span", { class: "w-ko" }, w.ko),
               h("span", { class: "w-mine" }, a.text ? `내 답: ${a.text}` : "모름"))))
         : h("p", { class: "hint" }, "전부 맞혔어요 🎉"),
+      round && wrong.length ? h("p", { class: "hint" }, "틀린 단어는 다음 묶음의 복습 시험에 다시 나와요.") : null,
       h("div", { class: "actions" },
-        h("button", { class: "btn", onclick: () => { exam = null; renderTest(); } }, "확인"),
-        h("button", { class: "btn primary", onclick: startExam }, "다시 시험"))));
+        h("button", { class: "btn", onclick: () => (round ? go({}) : (exam = null, renderTest())) }, round ? "그만하기" : "확인"),
+        h("button", { class: "btn primary", onclick: round ? startToday : startExam }, round ? "다음 묶음" : "다시 시험"))));
     return;
   }
 
@@ -189,8 +200,8 @@ function renderTest() {
 
   main.replaceChildren(
     h("div", { class: "toolbar" },
-      h("span", {}, `시험 · ${exam.i + 1} / ${exam.qs.length}`),
-      h("button", { class: "btn small", onclick: () => { exam = null; renderTest(); } }, "그만하기")),
+      h("span", {}, `${exam.round ? "복습 시험" : "시험"} · ${exam.i + 1} / ${exam.qs.length}`),
+      h("button", { class: "btn small", onclick: () => (exam.round ? go({}) : (exam = null, renderTest())) }, "그만하기")),
     h("div", { class: "stage" }, h("div", { class: "flash flipped exam" }, pic(w), body), form));
   (exam.shown ? $("#examNext") : input).focus({ preventScroll: true });
 }
